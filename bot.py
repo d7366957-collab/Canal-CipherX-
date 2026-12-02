@@ -17,12 +17,11 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 # Las URLs públicas gratuitas suelen dar error -32005 (límite excedido) si hay mucho tráfico.
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
-INTERVALO_SEGUNDOS = 30
+INTERVALO_SEGUNDOS = 30  # Cambiado a 30 segundos para probar
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 
 # Reducido a 20 bloques para evitar que el RPC público te bloquee por exceso de peticiones
-# (BSC genera un bloque cada 3 segundos, 20 bloques = 1 minuto de actividad)
 BLOQUES_A_REVISAR = 20 
 
 USDT_BEP20 = Web3.to_checksum_address("0x55d398326f99059fF775485246999027B3197955")
@@ -88,8 +87,8 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
         # Buscamos los eventos de transferencia en el rango de bloques
         logs = contract.events.Transfer.get_logs(fromBlock=from_block, toBlock=latest_block)
         
-        # Mezclamos los logs para que la transacción seleccionada sea aleatoria 
-        # y no siempre la primera que aparezca en el bloque
+        # 🔥 AQUÍ ESTÁ LA CORRECCIÓN: Convertimos a lista antes de mezclar
+        logs = list(logs)
         random.shuffle(logs)
 
         for ev in logs:
@@ -128,9 +127,8 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 return tx_hash, mensaje
 
     except Exception as e:
-        # Si el RPC falla (por ejemplo, error -32005 de límite), lo atrapamos aquí
-        # para que el bot no se caiga y espere al siguiente ciclo.
-        print(f"[WARN] Error al consultar la blockchain (posible rate limit): {e}")
+        # Si el RPC falla, lo atrapamos aquí para que el bot no se caiga
+        print(f"[WARN] Error al consultar la blockchain: {e}")
         return None, None
 
     return None, None
@@ -147,7 +145,7 @@ async def ciclo_principal() -> None:
     bot = Bot(token=BOT_TOKEN)
     publicados = cargar_publicados()
 
-    print("🤖 Bot CipherX iniciado. Intervalo de publicación: cada 25 minutos.")
+    print(f"🤖 Bot CipherX iniciado. Intervalo: cada {INTERVALO_SEGUNDOS} segundos.")
 
     while True:
         try:
@@ -166,7 +164,7 @@ async def ciclo_principal() -> None:
         except Exception as e:
             print(f"[ERROR] Fallo en el ciclo principal: {e}")
 
-        print(f"💤 Esperando {INTERVALO_SEGUNDOS/60} minutos para el siguiente ciclo...")
+        print(f"💤 Esperando {INTERVALO_SEGUNDOS} segundos para el siguiente ciclo...")
         await asyncio.sleep(INTERVALO_SEGUNDOS)
 
 
