@@ -16,7 +16,7 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
 # ⏱️ Intervalo de 26 minutos
-INTERVALO_SEGUNDOS = 25
+INTERVALO_SEGUNDOS = 26 
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 BLOQUES_A_REVISAR = 20 
@@ -42,7 +42,7 @@ TRANSFER_ABI = [
     }
 ]
 
-# 👤 NOMBRES ESTILO USUARIO (Sin @, con y sin números/guiones)
+# 👤 NOMBRES ESTILO USUARIO (Sin @)
 NOMBRES_TELEGRAM = [
     "CryptoKing99", "El_Inversor", "BSC_Whale", "Satoshi_Jr", "MoonBoy_22",
     "AirdropHunter", "TraderPro_X", "BinanceUser01", "Crypto_Lover", "ElReyBTC",
@@ -76,7 +76,6 @@ def guardar_publicados(hashes: set[str]) -> None:
 
 def formatear_fecha(timestamp: int) -> str:
     dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-    # Forzamos meses en inglés
     meses_ingles = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     mes = meses_ingles[dt.month - 1]
     return f"{mes} {dt.day:02d}, {dt.year} at {dt.strftime('%H:%M')} UTC"
@@ -109,13 +108,18 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 nombre = random.choice(NOMBRES_TELEGRAM)
                 monto_texto = f"{monto:.2f}" 
 
-                # 🇬🇧 MENSAJE TOTALMENTE EN INGLÉS
+                # 🇬🇧 MENSAJE CON DIVISIONES Y ESPACIOS
                 mensaje = (
-                    "🚀 <b>CipherX — Payment Sent</b> 💰\n\n"
+                    "🚀 <b>CipherX — Payment Sent</b> 💰\n"
+                    "<code>────────────────────</code>\n\n"
                     f"👤 <b>User:</b> {nombre}\n"
+                    "<code>────────────────────</code>\n\n"
                     f"💸 <b>Amount:</b> {monto_texto} USDT/BEP20\n"
+                    "<code>────────────────────</code>\n\n"
                     f"📅 <b>Date:</b> {fecha_str}\n"
-                    "⚡️ <b>Status:</b> Approved ✅\n\n"
+                    "<code>────────────────────</code>\n\n"
+                    "⚡️ <b>Status:</b> Approved ✅\n"
+                    "<code>────────────────────</code>\n\n"
                     f"🔗 <a href='https://bscscan.com/tx/{tx_hash}'>View on BscScan</a>"
                 )
                 return tx_hash, mensaje
@@ -147,7 +151,6 @@ async def ciclo_principal() -> None:
             tx_hash, mensaje = buscar_operacion_nueva(w3, publicados)
             if tx_hash and mensaje:
                 
-                # Botón en inglés
                 teclado = InlineKeyboardMarkup([
                     [InlineKeyboardButton(text="🚀 Open CipherX", url=URL_BOTON)]
                 ])
@@ -157,7 +160,7 @@ async def ciclo_principal() -> None:
                     photo=URL_IMAGEN,
                     caption=mensaje, 
                     reply_markup=teclado,
-                    parse_mode="HTML" # Permite usar negritas y enlaces limpios
+                    parse_mode="HTML" 
                 )
                 publicados.add(tx_hash)
                 guardar_publicados(publicados)
