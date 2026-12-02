@@ -7,21 +7,19 @@ from pathlib import Path
 from dotenv import load_dotenv
 from telegram import Bot
 from web3 import Web3
+# Importamos el middleware necesario para redes POA como BSC
+from web3.middleware import geth_poa_middleware
 
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 
-# ⚠️ IMPORTANTE: Para producción, cambia esta URL por una de Ankr o QuickNode (con tu API Key).
-# Las URLs públicas gratuitas suelen dar error -32005 (límite excedido) si hay mucho tráfico.
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
-INTERVALO_SEGUNDOS = 30  # Cambiado a 30 segundos para probar
+INTERVALO_SEGUNDOS = 30  # Recuerda volverlo a poner en 25 * 60 cuando termines de probar
 MIN_USDT = 5.0
 MAX_USDT = 30.0
-
-# Reducido a 20 bloques para evitar que el RPC público te bloquee por exceso de peticiones
 BLOQUES_A_REVISAR = 20 
 
 USDT_BEP20 = Web3.to_checksum_address("0x55d398326f99059fF775485246999027B3197955")
@@ -39,7 +37,6 @@ TRANSFER_ABI = [
     }
 ]
 
-# Lista de 50 nombres estilo perfil de Telegram (SIN el símbolo @)
 NOMBRES_TELEGRAM = [
     "Alejandro Parra", "Sofia Mendoza", "Mateo Ruiz", "Valentina Castro", "CryptoKing99",
     "El Inversor", "BSC Whale", "Satoshi Jr", "Moon Boy", "Airdrop Hunter",
@@ -67,14 +64,12 @@ def cargar_publicados() -> set[str]:
 
 
 def guardar_publicados(hashes: set[str]) -> None:
-    # Mantiene los últimos 5,000 hashes para que el archivo no crezca sin límite
     lista = list(hashes)[-5000:]
     ARCHIVO_PUBLICADOS.write_text(json.dumps(lista, indent=2), encoding="utf-8")
 
 
 def formatear_fecha(timestamp: int) -> str:
     dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-    # Formato: "en Dec 02, 2026 at 00:28."
     return dt.strftime("en %b %d, %Y at %H:%M.")
 
 
@@ -84,10 +79,8 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
     from_block = max(0, latest_block - BLOQUES_A_REVISAR)
 
     try:
-        # Buscamos los eventos de transferencia en el rango de bloques
         logs = contract.events.Transfer.get_logs(fromBlock=from_block, toBlock=latest_block)
         
-        # 🔥 AQUÍ ESTÁ LA CORRECCIÓN: Convertimos a lista antes de mezclar
         logs = list(logs)
         random.shuffle(logs)
 
@@ -96,26 +89,17 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
             if not tx_hash.startswith("0x"):
                 tx_hash = "0x" + tx_hash
 
-            # Si ya lo publicamos antes, saltar
             if tx_hash in publicados:
                 continue
 
-            # Convertir el monto de Wei a USDT (18 decimales)
             monto = ev["args"]["value"] / (10 ** 18)
             
-            # Filtrar solo montos entre 5 y 30 USDT
             if MIN_USDT <= monto <= MAX_USDT:
-                # Obtener el bloque para sacar la fecha exacta
                 block = w3.eth.get_block(ev["blockNumber"])
                 fecha_str = formatear_fecha(block["timestamp"])
-                
-                # Seleccionar nombre aleatorio (sin @)
                 nombre = random.choice(NOMBRES_TELEGRAM)
-                
-                # Formatear monto a 2 decimales (ej. 15.40)
                 monto_texto = f"{monto:.2f}" 
 
-                # Armar el mensaje con el formato exacto
                 mensaje = (
                     "🚀CipherX— Pago enviado 💰\n\n"
                     f"👤Usuario: {nombre}\n"
@@ -127,8 +111,7 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 return tx_hash, mensaje
 
     except Exception as e:
-        # Si el RPC falla, lo atrapamos aquí para que el bot no se caiga
-        print(f"[WARN] Error al consultar la blockchain: {e}")
+        print(f"[ADVERTENCIA] Error al consultar la blockchain: {e}")
         return None, None
 
     return None, None
@@ -138,7 +121,12 @@ async def ciclo_principal() -> None:
     if not BOT_TOKEN or not CHANNEL_ID:
         raise ValueError("Falta configurar BOT_TOKEN o CHANNEL_ID en el archivo .env")
 
+    # Inicializamos Web3
     w3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 20}))
+    
+    # 🔥 INYECTAMOS EL MIDDLEWARE POA (ARREGLA EL ERROR DE extraData) 🔥
+    w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+    
     if not w3.is_connected():
         raise ConnectionError(f"No se pudo conectar al RPC: {RPC_URL}")
 
@@ -154,7 +142,7 @@ async def ciclo_principal() -> None:
                 await bot.send_message(
                     chat_id=CHANNEL_ID,
                     text=mensaje,
-                    disable_web_page_preview=False, # Muestra la tarjeta de vista previa de BscScan
+                    disable_web_page_preview=False,
                 )
                 publicados.add(tx_hash)
                 guardar_publicados(publicados)
