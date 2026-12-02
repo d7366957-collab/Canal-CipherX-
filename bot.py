@@ -17,7 +17,7 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 # Las URLs públicas gratuitas suelen dar error -32005 (límite excedido) si hay mucho tráfico.
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
-INTERVALO_SEGUNDOS = 25 * 60  # 25 minutos
+INTERVALO_SEGUNDOS = 30
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 
