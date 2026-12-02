@@ -16,12 +16,12 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
 # ⏱️ Intervalo de 26 minutos
-INTERVALO_SEGUNDOS = 26 
+INTERVALO_SEGUNDOS = 26   
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 BLOQUES_A_REVISAR = 20 
 
-# 🖼️ URL DE LA IMAGEN (Tu imagen de GitHub en formato Raw)
+# 🖼️ URL DE LA IMAGEN
 URL_IMAGEN = "https://raw.githubusercontent.com/d7366957-collab/Canal-CipherX-/3dbb21a26a8371e5db7537d8077c6b5bf2e66b0d/4db6520f-9ada-4c1d-9650-e15b4c1f90da.jpg"
 
 # 🔗 ENLACE PARA EL BOTÓN
@@ -42,18 +42,18 @@ TRANSFER_ABI = [
     }
 ]
 
-# 👤 NOMBRES ESTILO USUARIO (Sin @)
+# 👤 50 NOMBRES VARIADOS Y REALISTAS
 NOMBRES_TELEGRAM = [
-    "CryptoKing99", "El_Inversor", "BSC_Whale", "Satoshi_Jr", "MoonBoy_22",
-    "AirdropHunter", "TraderPro_X", "BinanceUser01", "Crypto_Lover", "ElReyBTC",
-    "AlphaTrader", "DeFi_Master", "TokenWhale", "Smart_Money", "PumpItUp",
-    "BlockchainGuru", "Web3_Explorer", "DiamondHands", "HODLer_2026", "CryptoNinja",
-    "USDT_King", "Bep20_User", "FastTrader", "SecureWallet", "MetaMask_Pro",
-    "ArbitrumFan", "Solana_Boy", "EthMaxi", "P2P_Master", "ChadCrypto",
-    "SniperBot", "YieldFarmer", "StakingKing", "NFT_Collector", "GasFeeHater",
-    "Ledger_User", "TrezorSafe", "BinancePay", "TrustWallet01", "CryptoDegen",
-    "AltcoinSeeker", "BitcoinBeliever", "Shiba_Army", "Doge_Fan", "PepeInvestor",
-    "FlokiHolder", "XRP_Army", "CardanoFan", "Polkadot_User", "AlejandroP"
+    "Kevin", "DanielCrypto", "ElMati", "SergioG", "BrianTrades",
+    "Lucho99", "CryptoPanda", "DavidMartinez", "ElPela", "AndresFX",
+    "Javi", "TommyGun", "CarlosAr", "Santi_D", "MikeRo",
+    "ElPibe", "FerCrypto", "JuanPablo10", "NicoTrader", "Dani88",
+    "IvanEth", "Pablo", "CristianX", "RuloG", "MaxiTrade",
+    "EmiBTC", "Gonza", "DiegoM", "LeandroP", "TomiDev",
+    "ManuV", "JereCrypto", "Fran22", "NicoB", "SebaM",
+    "Rodri", "MatiasP", "AgusD", "LucasFT", "JoacoT",
+    "MarcoEth", "LeoTrader", "FedeV", "Tato", "NahuelG",
+    "RamiroX", "Bruno", "AlanM", "DamianZ", "AlexPro"
 ]
 
 ARCHIVO_PUBLICADOS = Path("publicados.json")
@@ -105,21 +105,15 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
             if MIN_USDT <= monto <= MAX_USDT:
                 block = w3.eth.get_block(ev["blockNumber"])
                 fecha_str = formatear_fecha(block["timestamp"])
-                nombre = random.choice(NOMBRES_TELEGRAM)
                 monto_texto = f"{monto:.2f}" 
 
-                # 🇬🇧 MENSAJE CON DIVISIONES Y ESPACIOS
+                # 🇬🇧 MENSAJE EN INGLÉS (Sin rayas, con espacios)
                 mensaje = (
-                    "🚀 <b>CipherX — Payment Sent</b> 💰\n"
-                    "<code>────────────────────</code>\n\n"
-                    f"👤 <b>User:</b> {nombre}\n"
-                    "<code>────────────────────</code>\n\n"
-                    f"💸 <b>Amount:</b> {monto_texto} USDT/BEP20\n"
-                    "<code>────────────────────</code>\n\n"
-                    f"📅 <b>Date:</b> {fecha_str}\n"
-                    "<code>────────────────────</code>\n\n"
-                    "⚡️ <b>Status:</b> Approved ✅\n"
-                    "<code>────────────────────</code>\n\n"
+                    "🚀 <b>CipherX — Payment Sent</b> 💰\n\n"
+                    f"👤 <b>User:</b> {{nombre_actual}}\n\n"
+                    f"💸 <b>Amount:</b> {monto_texto} USDT/BEP20\n\n"
+                    f"📅 <b>Date:</b> {fecha_str}\n\n"
+                    "⚡️ <b>Status:</b> Approved ✅\n\n"
                     f"🔗 <a href='https://bscscan.com/tx/{tx_hash}'>View on BscScan</a>"
                 )
                 return tx_hash, mensaje
@@ -143,14 +137,26 @@ async def ciclo_principal() -> None:
 
     bot = Bot(token=BOT_TOKEN)
     publicados = cargar_publicados()
+    
+    # 🔄 Variable para controlar el orden estricto
+    indice_nombre = 0
 
     print("🤖 CipherX Bot started. Publishing interval: every 26 minutes.")
 
     while True:
         try:
-            tx_hash, mensaje = buscar_operacion_nueva(w3, publicados)
-            if tx_hash and mensaje:
+            tx_hash, mensaje_template = buscar_operacion_nueva(w3, publicados)
+            
+            if tx_hash:
+                # Seleccionamos el nombre en orden
+                nombre_actual = NOMBRES_TELEGRAM[indice_nombre]
                 
+                # Reemplazamos el nombre en el mensaje
+                mensaje_final = mensaje_template.replace("{nombre_actual}", nombre_actual)
+                
+                # Avanzamos el índice (del 0 al 49 y vuelve a empezar)
+                indice_nombre = (indice_nombre + 1) % len(NOMBRES_TELEGRAM)
+
                 teclado = InlineKeyboardMarkup([
                     [InlineKeyboardButton(text="🚀 Open CipherX", url=URL_BOTON)]
                 ])
@@ -158,13 +164,13 @@ async def ciclo_principal() -> None:
                 await bot.send_photo(
                     chat_id=CHANNEL_ID,
                     photo=URL_IMAGEN,
-                    caption=mensaje, 
+                    caption=mensaje_final, 
                     reply_markup=teclado,
                     parse_mode="HTML" 
                 )
                 publicados.add(tx_hash)
                 guardar_publicados(publicados)
-                print(f"[OK] Published TX {tx_hash} with image and button.")
+                print(f"[OK] Published TX {tx_hash} with User: {nombre_actual}")
             else:
                 print("[INFO] No new TX found in the 5 to 30 USDT range.")
         except Exception as e:
