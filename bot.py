@@ -5,22 +5,27 @@ import random
 from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
-from telegram import Bot
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from web3 import Web3
-# Importamos el middleware necesario para redes POA como BSC
 from web3.middleware import geth_poa_middleware
 
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
-
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
-INTERVALO_SEGUNDOS = 25 * 60
+# ⏱️ Intervalo de 26 minutos
+INTERVALO_SEGUNDOS = 25
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 BLOQUES_A_REVISAR = 20 
+
+# 🖼️ URL DE LA IMAGEN (Tu imagen de GitHub en formato Raw)
+URL_IMAGEN = "https://raw.githubusercontent.com/d7366957-collab/Canal-CipherX-/3dbb21a26a8371e5db7537d8077c6b5bf2e66b0d/4db6520f-9ada-4c1d-9650-e15b4c1f90da.jpg"
+
+# 🔗 ENLACE PARA EL BOTÓN
+URL_BOTON = "https://t.me/CipherX_Trade_bot"
 
 USDT_BEP20 = Web3.to_checksum_address("0x55d398326f99059fF775485246999027B3197955")
 
@@ -37,17 +42,18 @@ TRANSFER_ABI = [
     }
 ]
 
+# 👤 NOMBRES ESTILO USUARIO (Sin @, con y sin números/guiones)
 NOMBRES_TELEGRAM = [
-    "Alejandro Parra", "Sofia Mendoza", "Mateo Ruiz", "Valentina Castro", "CryptoKing99",
-    "El Inversor", "BSC Whale", "Satoshi Jr", "Moon Boy", "Airdrop Hunter",
-    "Trader Pro", "Binance User", "Crypto Lover", "El Rey del BTC", "Alpha Trader",
-    "DeFi Master", "Token Whale", "Smart Money", "Pump It Up", "Blockchain Guru",
-    "Web3 Explorer", "Diamond Hands", "HODLer", "BullRun 2026", "Crypto Ninja",
-    "USDT King", "Bep20 User", "Fast Trader", "Secure Wallet", "MetaMask Pro",
-    "Arbitrum Fan", "Solana Boy", "Eth Maxi", "P2P Master", "Chad Crypto",
-    "Sniper Bot", "Yield Farmer", "Staking King", "NFT Collector", "Gas Fee Hater",
-    "Ledger User", "Trezor Safe", "BinancePay", "TrustWallet 01", "CryptoDegen",
-    "Altcoin Seeker", "Bitcoin Believer", "Shiba Army", "Doge Fan", "Pepe Investor"
+    "CryptoKing99", "El_Inversor", "BSC_Whale", "Satoshi_Jr", "MoonBoy_22",
+    "AirdropHunter", "TraderPro_X", "BinanceUser01", "Crypto_Lover", "ElReyBTC",
+    "AlphaTrader", "DeFi_Master", "TokenWhale", "Smart_Money", "PumpItUp",
+    "BlockchainGuru", "Web3_Explorer", "DiamondHands", "HODLer_2026", "CryptoNinja",
+    "USDT_King", "Bep20_User", "FastTrader", "SecureWallet", "MetaMask_Pro",
+    "ArbitrumFan", "Solana_Boy", "EthMaxi", "P2P_Master", "ChadCrypto",
+    "SniperBot", "YieldFarmer", "StakingKing", "NFT_Collector", "GasFeeHater",
+    "Ledger_User", "TrezorSafe", "BinancePay", "TrustWallet01", "CryptoDegen",
+    "AltcoinSeeker", "BitcoinBeliever", "Shiba_Army", "Doge_Fan", "PepeInvestor",
+    "FlokiHolder", "XRP_Army", "CardanoFan", "Polkadot_User", "AlejandroP"
 ]
 
 ARCHIVO_PUBLICADOS = Path("publicados.json")
@@ -70,7 +76,10 @@ def guardar_publicados(hashes: set[str]) -> None:
 
 def formatear_fecha(timestamp: int) -> str:
     dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-    return dt.strftime("en %b %d, %Y at %H:%M.")
+    # Forzamos meses en inglés
+    meses_ingles = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    mes = meses_ingles[dt.month - 1]
+    return f"{mes} {dt.day:02d}, {dt.year} at {dt.strftime('%H:%M')} UTC"
 
 
 def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
@@ -100,18 +109,19 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 nombre = random.choice(NOMBRES_TELEGRAM)
                 monto_texto = f"{monto:.2f}" 
 
+                # 🇬🇧 MENSAJE TOTALMENTE EN INGLÉS
                 mensaje = (
-                    "🚀CipherX— Pago enviado 💰\n\n"
-                    f"👤Usuario: {nombre}\n"
-                    f"💸Monto: {monto_texto}usdt/bep20\n"
-                    f"📅Fecha:  {fecha_str}\n"
-                    "⚡️Estado: Aprobado ✅\n\n"
-                    f"https://bscscan.com/tx/{tx_hash}"
+                    "🚀 <b>CipherX — Payment Sent</b> 💰\n\n"
+                    f"👤 <b>User:</b> {nombre}\n"
+                    f"💸 <b>Amount:</b> {monto_texto} USDT/BEP20\n"
+                    f"📅 <b>Date:</b> {fecha_str}\n"
+                    "⚡️ <b>Status:</b> Approved ✅\n\n"
+                    f"🔗 <a href='https://bscscan.com/tx/{tx_hash}'>View on BscScan</a>"
                 )
                 return tx_hash, mensaje
 
     except Exception as e:
-        print(f"[ADVERTENCIA] Error al consultar la blockchain: {e}")
+        print(f"[WARNING] Error querying the blockchain: {e}")
         return None, None
 
     return None, None
@@ -119,40 +129,45 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
 
 async def ciclo_principal() -> None:
     if not BOT_TOKEN or not CHANNEL_ID:
-        raise ValueError("Falta configurar BOT_TOKEN o CHANNEL_ID en el archivo .env")
+        raise ValueError("Missing BOT_TOKEN or CHANNEL_ID in .env file")
 
-    # Inicializamos Web3
     w3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 20}))
-    
-    # 🔥 INYECTAMOS EL MIDDLEWARE POA (ARREGLA EL ERROR DE extraData) 🔥
     w3.middleware_onion.inject(geth_poa_middleware, layer=0)
     
     if not w3.is_connected():
-        raise ConnectionError(f"No se pudo conectar al RPC: {RPC_URL}")
+        raise ConnectionError(f"Could not connect to RPC: {RPC_URL}")
 
     bot = Bot(token=BOT_TOKEN)
     publicados = cargar_publicados()
 
-    print(f"🤖 Bot CipherX iniciado. Intervalo: cada {INTERVALO_SEGUNDOS} segundos.")
+    print("🤖 CipherX Bot started. Publishing interval: every 26 minutes.")
 
     while True:
         try:
             tx_hash, mensaje = buscar_operacion_nueva(w3, publicados)
             if tx_hash and mensaje:
-                await bot.send_message(
+                
+                # Botón en inglés
+                teclado = InlineKeyboardMarkup([
+                    [InlineKeyboardButton(text="🚀 Open CipherX", url=URL_BOTON)]
+                ])
+
+                await bot.send_photo(
                     chat_id=CHANNEL_ID,
-                    text=mensaje,
-                    disable_web_page_preview=False,
+                    photo=URL_IMAGEN,
+                    caption=mensaje, 
+                    reply_markup=teclado,
+                    parse_mode="HTML" # Permite usar negritas y enlaces limpios
                 )
                 publicados.add(tx_hash)
                 guardar_publicados(publicados)
-                print(f"[OK] Publicada TX {tx_hash}")
+                print(f"[OK] Published TX {tx_hash} with image and button.")
             else:
-                print("[INFO] No se encontró ninguna TX nueva en el rango de 5 a 30 USDT.")
+                print("[INFO] No new TX found in the 5 to 30 USDT range.")
         except Exception as e:
-            print(f"[ERROR] Fallo en el ciclo principal: {e}")
+            print(f"[ERROR] Main loop failure: {e}")
 
-        print(f"💤 Esperando {INTERVALO_SEGUNDOS} segundos para el siguiente ciclo...")
+        print("💤 Waiting 26 minutes for the next cycle...")
         await asyncio.sleep(INTERVALO_SEGUNDOS)
 
 
