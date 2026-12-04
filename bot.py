@@ -16,7 +16,7 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
 # ⏱️ Intervalo de 26 minutos
-INTERVALO_SEGUNDOS = 36 * 60
+INTERVALO_SEGUNDOS = 14 * 60
 MIN_USDT = 5.0
 MAX_USDT = 30.0
 BLOQUES_A_REVISAR = 20 
