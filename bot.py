@@ -15,10 +15,14 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
-# ⏱️ Intervalo de 26 minutos
-INTERVALO_SEGUNDOS = 14 * 60
+# ⏱️ Intervalos
+INTERVALO_PAGOS = 14 * 60      # 14 minutos (tu código original)
+INTERVALO_DEPOSITOS = 2 * 60  # 20 minutos (nueva función)
+
+# Rangos
 MIN_USDT = 5.0
 MAX_USDT = 30.0
+MONTOS_DEPOSITOS = [10.0, 30.0, 50.0, 100.0] # Números fijos para depósitos
 BLOQUES_A_REVISAR = 20 
 
 # 🖼️ URL DE LA IMAGEN
@@ -81,14 +85,14 @@ def formatear_fecha(timestamp: int) -> str:
     return f"{mes} {dt.day:02d}, {dt.year} at {dt.strftime('%H:%M')} UTC"
 
 
-def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
+# --- LÓGICA DE BÚSQUEDA ---
+def buscar_operacion(w3: Web3, publicados: set[str], tipo: str):
     contract = w3.eth.contract(address=USDT_BEP20, abi=TRANSFER_ABI)
     latest_block = w3.eth.block_number
     from_block = max(0, latest_block - BLOQUES_A_REVISAR)
 
     try:
         logs = contract.events.Transfer.get_logs(fromBlock=from_block, toBlock=latest_block)
-        
         logs = list(logs)
         random.shuffle(logs)
 
@@ -101,17 +105,32 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 continue
 
             monto = ev["args"]["value"] / (10 ** 18)
+            monto_texto = f"{monto:.2f}" 
             
-            if MIN_USDT <= monto <= MAX_USDT:
+            # Validación según el tipo
+            es_valido = False
+            if tipo == "pago" and (MIN_USDT <= monto <= MAX_USDT):
+                es_valido = True
+            elif tipo == "deposito" and any(abs(monto - f) < 0.01 for f in MONTOS_DEPOSITOS):
+                es_valido = True
+
+            if es_valido:
                 block = w3.eth.get_block(ev["blockNumber"])
                 fecha_str = formatear_fecha(block["timestamp"])
-                monto_texto = f"{monto:.2f}" 
+                
+                # 🏦 FORMATO DEL MENSAJE PARA DEPÓSITOS
+                if tipo == "deposito":
+                    titulo = "🏦 <b>CipherX — New Deposit</b> 📥"
+                    etiqueta = "Deposit Amount"
+                # 🚀 FORMATO DEL MENSAJE PARA PAGOS
+                else:
+                    titulo = "🚀 <b>CipherX — Payment Sent</b> 💰"
+                    etiqueta = "Amount"
 
-                # 🇬🇧 MENSAJE EN INGLÉS (Sin rayas, con espacios)
                 mensaje = (
-                    "🚀 <b>CipherX — Payment Sent</b> 💰\n\n"
+                    f"{titulo}\n\n"
                     f"👤 <b>User:</b> {{nombre_actual}}\n\n"
-                    f"💸 <b>Amount:</b> {monto_texto} USDT/BEP20\n\n"
+                    f"💸 <b>{etiqueta}:</b> {monto_texto} USDT/BEP20\n\n"
                     f"📅 <b>Date:</b> {fecha_str}\n\n"
                     "⚡️ <b>Status:</b> Approved ✅\n\n"
                     f"🔗 <a href='https://bscscan.com/tx/{tx_hash}'>View on BscScan</a>"
@@ -119,66 +138,97 @@ def buscar_operacion_nueva(w3: Web3, publicados: set[str]):
                 return tx_hash, mensaje
 
     except Exception as e:
-        print(f"[WARNING] Error querying the blockchain: {e}")
+        print(f"[WARNING] Error en busqueda ({tipo}): {e}")
         return None, None
 
     return None, None
 
 
-async def ciclo_principal() -> None:
+# --- ENVÍO A TELEGRAM ---
+async def enviar_mensaje(bot: Bot, tx_hash: str, mensaje_template: str, indice_nombre: int, publicados: set[str]):
+    nombre_actual = NOMBRES_TELEGRAM[indice_nombre]
+    mensaje_final = mensaje_template.replace("{nombre_actual}", nombre_actual)
+    
+    teclado = InlineKeyboardMarkup([
+        [InlineKeyboardButton(text="🚀 Open CipherX", url=URL_BOTON)]
+    ])
+
+    await bot.send_photo(
+        chat_id=CHANNEL_ID,
+        photo=URL_IMAGEN,
+        caption=mensaje_final, 
+        reply_markup=teclado,
+        parse_mode="HTML" 
+    )
+    publicados.add(tx_hash)
+    guardar_publicados(publicados)
+    print(f"[OK] Publicado TX {tx_hash} | Usuario: {nombre_actual}")
+    
+    return (indice_nombre + 1) % len(NOMBRES_TELEGRAM)
+
+
+# --- CICLO 1: PAGOS NORMALES (Cada 14 min) ---
+async def ciclo_pagos(bot: Bot, w3: Web3, publicados: set[str]):
+    indice_nombre = 0
+    print(f"🤖 Ciclo de Pagos iniciado. Intervalo: 14 minutos.")
+    
+    while True:
+        try:
+            tx_hash, mensaje = buscar_operacion(w3, publicados, "pago")
+            if tx_hash:
+                indice_nombre = await enviar_mensaje(bot, tx_hash, mensaje, indice_nombre, publicados)
+            else:
+                print("[INFO] No se encontro TX de pago (5-30 USDT).")
+        except Exception as e:
+            print(f"[ERROR] Fallo en ciclo de pagos: {e}")
+            
+        print("💤 Esperando 14 minutos para el siguiente pago...")
+        await asyncio.sleep(INTERVALO_PAGOS)
+
+
+# --- CICLO 2: DEPÓSITOS FIJOS (Cada 20 min) ---
+async def ciclo_depositos(bot: Bot, w3: Web3, publicados: set[str]):
+    # Empezamos en el indice 25 para que use la otra mitad de los nombres y no choquen
+    indice_nombre = 25 
+    print(f"🤖 Ciclo de Depositos iniciado. Intervalo: 20 minutos.")
+    
+    while True:
+        try:
+            tx_hash, mensaje = buscar_operacion(w3, publicados, "deposito")
+            if tx_hash:
+                indice_nombre = await enviar_mensaje(bot, tx_hash, mensaje, indice_nombre, publicados)
+            else:
+                print("[INFO] No se encontro TX de deposito (10, 30, 50, 100 USDT).")
+        except Exception as e:
+            print(f"[ERROR] Fallo en ciclo de depositos: {e}")
+            
+        print("💤 Esperando 20 minutos para el siguiente deposito...")
+        await asyncio.sleep(INTERVALO_DEPOSITOS)
+
+
+# --- FUNCIÓN PRINCIPAL ---
+async def main():
     if not BOT_TOKEN or not CHANNEL_ID:
-        raise ValueError("Missing BOT_TOKEN or CHANNEL_ID in .env file")
+        raise ValueError("Faltan BOT_TOKEN o CHANNEL_ID en el archivo .env")
 
     w3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 20}))
     w3.middleware_onion.inject(geth_poa_middleware, layer=0)
     
     if not w3.is_connected():
-        raise ConnectionError(f"Could not connect to RPC: {RPC_URL}")
+        raise ConnectionError(f"No se pudo conectar al RPC: {RPC_URL}")
 
     bot = Bot(token=BOT_TOKEN)
     publicados = cargar_publicados()
-    
-    # 🔄 Variable para controlar el orden estricto
-    indice_nombre = 0
 
-    print("🤖 CipherX Bot started. Publishing interval: every 26 minutes.")
+    print("========================================")
+    print("   BOT CIPHERX INICIADO CON EXITO")
+    print("========================================")
 
-    while True:
-        try:
-            tx_hash, mensaje_template = buscar_operacion_nueva(w3, publicados)
-            
-            if tx_hash:
-                # Seleccionamos el nombre en orden
-                nombre_actual = NOMBRES_TELEGRAM[indice_nombre]
-                
-                # Reemplazamos el nombre en el mensaje
-                mensaje_final = mensaje_template.replace("{nombre_actual}", nombre_actual)
-                
-                # Avanzamos el índice (del 0 al 49 y vuelve a empezar)
-                indice_nombre = (indice_nombre + 1) % len(NOMBRES_TELEGRAM)
-
-                teclado = InlineKeyboardMarkup([
-                    [InlineKeyboardButton(text="🚀 Open CipherX", url=URL_BOTON)]
-                ])
-
-                await bot.send_photo(
-                    chat_id=CHANNEL_ID,
-                    photo=URL_IMAGEN,
-                    caption=mensaje_final, 
-                    reply_markup=teclado,
-                    parse_mode="HTML" 
-                )
-                publicados.add(tx_hash)
-                guardar_publicados(publicados)
-                print(f"[OK] Published TX {tx_hash} with User: {nombre_actual}")
-            else:
-                print("[INFO] No new TX found in the 5 to 30 USDT range.")
-        except Exception as e:
-            print(f"[ERROR] Main loop failure: {e}")
-
-        print("💤 Waiting 26 minutes for the next cycle...")
-        await asyncio.sleep(INTERVALO_SEGUNDOS)
-
+    # Ejecutamos ambos ciclos al mismo tiempo e infinitamente
+    await asyncio.gather(
+        ciclo_pagos(bot, w3, publicados),
+        ciclo_depositos(bot, w3, publicados)
+    )
 
 if __name__ == "__main__":
-    asyncio.run(ciclo_principal())
+    asyncio.run(main())
