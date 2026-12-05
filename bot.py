@@ -16,8 +16,8 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
 RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
 # ⏱️ Intervalos
-INTERVALO_PAGOS = 14 * 60      # 14 minutos (tu código original)
-INTERVALO_DEPOSITOS = 18 * 60  # 20 minutos (nueva función)
+INTERVALO_PAGOS = 14 * 60      # 14 minutos
+INTERVALO_DEPOSITOS = 18 * 60  # 18 minutos
 
 # Rangos
 MIN_USDT = 5.0
@@ -104,15 +104,24 @@ def buscar_operacion(w3: Web3, publicados: set[str], tipo: str):
             if tx_hash in publicados:
                 continue
 
-            monto = ev["args"]["value"] / (10 ** 18)
-            monto_texto = f"{monto:.2f}" 
+            # 1. Obtenemos el monto exacto de la blockchain
+            monto_raw = ev["args"]["value"] / (10 ** 18)
+            
+            # 2. Lo redondeamos a 2 decimales para que coincida con el mensaje
+            monto_redondeado = round(float(monto_raw), 2)
+            monto_texto = f"{monto_redondeado:.2f}" 
             
             # Validación según el tipo
             es_valido = False
-            if tipo == "pago" and (MIN_USDT <= monto <= MAX_USDT):
-                es_valido = True
-            elif tipo == "deposito" and any(abs(monto - f) < 0.01 for f in MONTOS_DEPOSITOS):
-                es_valido = True
+            if tipo == "pago":
+                # Para los pagos, usamos el monto redondeado
+                if MIN_USDT <= monto_redondeado <= MAX_USDT:
+                    es_valido = True
+            elif tipo == "deposito":
+                # 🔥 AQUÍ ESTÁ LA CORRECCIÓN ESTRICTA 🔥
+                # Verificamos si el monto redondeado está EXACTAMENTE en la lista (10.0, 30.0, 50.0, 100.0)
+                if monto_redondeado in MONTOS_DEPOSITOS:
+                    es_valido = True
 
             if es_valido:
                 block = w3.eth.get_block(ev["blockNumber"])
@@ -186,11 +195,11 @@ async def ciclo_pagos(bot: Bot, w3: Web3, publicados: set[str]):
         await asyncio.sleep(INTERVALO_PAGOS)
 
 
-# --- CICLO 2: DEPÓSITOS FIJOS (Cada 20 min) ---
+# --- CICLO 2: DEPÓSITOS FIJOS (Cada 18 min) ---
 async def ciclo_depositos(bot: Bot, w3: Web3, publicados: set[str]):
     # Empezamos en el indice 25 para que use la otra mitad de los nombres y no choquen
     indice_nombre = 25 
-    print(f"🤖 Ciclo de Depositos iniciado. Intervalo: 20 minutos.")
+    print(f"🤖 Ciclo de Depositos iniciado. Intervalo: 18 minutos.")
     
     while True:
         try:
@@ -202,7 +211,7 @@ async def ciclo_depositos(bot: Bot, w3: Web3, publicados: set[str]):
         except Exception as e:
             print(f"[ERROR] Fallo en ciclo de depositos: {e}")
             
-        print("💤 Esperando 20 minutos para el siguiente deposito...")
+        print("💤 Esperando 18 minutos para el siguiente deposito...")
         await asyncio.sleep(INTERVALO_DEPOSITOS)
 
 
@@ -231,4 +240,4 @@ async def main():
     )
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    await main()
