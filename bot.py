@@ -17,7 +17,7 @@ RPC_URL = os.getenv("RPC_URL", "https://bsc-dataseed.binance.org/").strip()
 
 # ⏱️ Intervalos
 INTERVALO_PAGOS = 14 * 60      # 14 minutos
-INTERVALO_DEPOSITOS = 18 * 60  # 18 minutos
+INTERVALO_DEPOSITOS = 32 * 60  # 18 minutos
 
 # Rangos
 MIN_USDT = 5.0
